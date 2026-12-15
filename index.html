@@ -131,12 +131,16 @@ for(const n of KEYS){T[n]=new THREE.Color(PALETTES[palKey][n]);C[n]=T[n].clone()
 /* ---------- renderer / scene ---------- */
 const canvas=$('cv');
 let renderer;
-try{renderer=new THREE.WebGLRenderer({canvas,antialias:true})}
+/* phones/tablets: lighter defaults + adaptive resolution so high-refresh (90/120 Hz) screens can hold full frame rate */
+const MOBILE=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+const DPR_MAX=Math.min(devicePixelRatio||1,2),DPR_MIN=MOBILE?Math.min(DPR_MAX,.75):Math.min(DPR_MAX,1);
+let dpr=MOBILE?Math.min(DPR_MAX,1.5):DPR_MAX;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:!MOBILE||DPR_MAX<2,powerPreference:'high-performance',stencil:false})}
 catch(e){$('msg').textContent='3D graphics (WebGL) are not available in this browser.';$('msg').classList.remove('gone');window.__ok=true;throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.setPixelRatio(dpr);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=MOBILE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
 
 const scene=new THREE.Scene();
 scene.background=C.bg;
@@ -152,7 +156,7 @@ let userMoved=false;controls.addEventListener('start',()=>{userMoved=true});
 
 scene.add(new THREE.HemisphereLight(0x9ff0ff,0x0a2a40,1.25));
 const key=new THREE.DirectionalLight(0xfff4e0,2.8);key.position.set(7,16,6);key.castShadow=true;
-const BIGSHADOW=Math.min(innerWidth,innerHeight)>600;key.shadow.mapSize.set(BIGSHADOW?2048:1024,BIGSHADOW?2048:1024);Object.assign(key.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:45});key.shadow.bias=-.0006;key.shadow.normalBias=.03;
+const BIGSHADOW=!MOBILE&&Math.min(innerWidth,innerHeight)>600;key.shadow.mapSize.set(BIGSHADOW?2048:1024,BIGSHADOW?2048:1024);Object.assign(key.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:45});key.shadow.bias=-.0006;key.shadow.normalBias=.03;
 scene.add(key);
 const rimLight=new THREE.DirectionalLight(0x66ccff,2);rimLight.position.set(-4,3,-6);scene.add(rimLight);
 const front=new THREE.PointLight(0xffffff,6,12,1.4);front.position.set(0,1.5,5);scene.add(front);
@@ -793,7 +797,7 @@ function updateOcean(t,dt,hit){
   const wa=t*.025;whale.position.set(Math.sin(wa)*30,10+Math.sin(t*.2),Math.cos(wa)*30-8);whale.rotation.y=wa+Math.PI/2;
   whaleMat.color.copy(C.fog).multiplyScalar(.35);
   const a=motes.geometry.attributes.position.array;
-  for(let i=0;i<moteN;i++){a[i*3]+=Math.sin(t*.3+moteSeed[i])*.004;a[i*3+1]+=Math.cos(t*.25+moteSeed[i]*1.3)*.003}
+  {const f=dt*60;for(let i=0;i<moteN;i++){a[i*3]+=Math.sin(t*.3+moteSeed[i])*.004*f;a[i*3+1]+=Math.cos(t*.25+moteSeed[i]*1.3)*.003*f}}
   motes.geometry.attributes.position.needsUpdate=true;motes.material.size=.14+.06*hit;
   const pc=new THREE.Color();
   for(let i=0;i<polyps.length;i+=1){const b=.7+1.3*Math.max(0,Math.sin(t*1.5+i*.7))*.5+hit*.6;polypMesh.setColorAt(i,pc.copy(polypBase[i]).multiplyScalar(b))}
@@ -968,7 +972,7 @@ function updateBeam(dt){
   const ar=tapBubbles.geometry.attributes.position.array;let alive=false;
   for(let i=0;i<BUBN;i++){if(bubLife[i]<=0){ar[i*3+1]=-999;continue}alive=true;bubLife[i]-=dt;
     const dr=Math.exp(-dt*2.4);bubVel[i*3]*=dr;bubVel[i*3+2]*=dr;bubVel[i*3+1]=bubVel[i*3+1]*dr+1.6*dt;
-    ar[i*3]+=bubVel[i*3]*dt+Math.sin(S.t*6+i)*.004;ar[i*3+1]+=bubVel[i*3+1]*dt;ar[i*3+2]+=bubVel[i*3+2]*dt}
+    ar[i*3]+=bubVel[i*3]*dt+Math.sin(S.t*6+i)*.24*dt;ar[i*3+1]+=bubVel[i*3+1]*dt;ar[i*3+2]+=bubVel[i*3+2]*dt}
   tapBubbles.visible=alive;tapBubbles.material.size=.2*Math.max(.6,S.size);
   tapBubbles.geometry.attributes.position.needsUpdate=true;
 }
@@ -1346,12 +1350,31 @@ function setFX(level,save=true){
   $('fxb').textContent=['Off','Fast','Fancy'][level];$('fxb').setAttribute('aria-pressed',level>0);
   if(save)try{localStorage.setItem('lev3d-fx',level)}catch(e){}
 }
-$('fxb').addEventListener('click',()=>setFX((FX.level+2)%3));
-const perf={n:0,t:0,checked:false,last:0};
-function watchPerf(){const now=performance.now();if(!perf.last){perf.last=now;return}const dt=Math.min(1,(now-perf.last)/1000);perf.last=now;if(perf.checked||FX.level===0)return;perf.n++;perf.t+=dt;
-  if(perf.t>4){const fps=perf.n/perf.t;perf.checked=true;
-    if(fps<24&&FX.level===2){setFX(1,false);toast('Switched shaders to Fast for smoother playback. Tap "Fast" to change.');perf.checked=false;perf.n=perf.t=0;perf.round=1}
-    else if(fps<18&&FX.level===1){setFX(0,false);toast('Switched shaders off for smoother playback.')}}}
+$('fxb').addEventListener('click',()=>{perf.userFX=true;perf.floor=0;setFX((FX.level+2)%3)});
+/* adaptive quality: learn the screen's refresh rate (60/90/120/144 Hz) from frame timing, then trade render
+   resolution to hold it; shader level only drops as a last resort, and never after the user picked one */
+const perf={hz:60,win:[],cool:0,good:0,calm:0,ceil:DPR_MAX,floor:0,before:0,from:0,last:0,userFX:false};
+const HZ=[60,72,90,120,144,165,240];
+function setDPR(v){v=Math.max(DPR_MIN,Math.min(perf.ceil,v));if(Math.abs(v-dpr)<.02)return false;dpr=v;renderer.setPixelRatio(dpr);composer.setPixelRatio(dpr);resize();return true}
+function watchPerf(){const now=performance.now(),ms=perf.last?now-perf.last:0;perf.last=now;
+  if(!ms||ms>250||document.hidden){perf.win.length=0;return}
+  perf.win.push(ms);if(perf.win.length<30)return;
+  const w=perf.win.sort((a,b)=>a-b);perf.win=[];
+  const fast=w[3],hz=HZ.reduce((b,h)=>Math.abs(1000/h-fast)<Math.abs(1000/b-fast)?h:b,60);if(hz>perf.hz)perf.hz=hz;
+  const core=w.slice(0,-3),avg=core.reduce((s,x)=>s+x,0)/core.length,budget=1000/perf.hz;
+  if(perf.cool>0){perf.cool--;return}
+  /* a resolution drop that bought <8% means the CPU, not the GPU, is the limit: undo it and stop shrinking */
+  if(perf.before){const gain=avg<perf.before*.92;if(!gain){perf.floor=perf.from;perf.ceil=Math.max(perf.ceil,perf.from);setDPR(perf.from);perf.cool=2}perf.before=0;if(!gain)return}
+  if(avg>budget*1.25){perf.good=perf.calm=0;
+    if(dpr>Math.max(DPR_MIN,perf.floor)+.01){if(perf.raised)perf.ceil=Math.max(DPR_MIN,dpr*.95);perf.raised=false;perf.before=avg;perf.from=dpr;setDPR(dpr*.85);perf.cool=2;return}
+    if(perf.userFX||FX.level===0)return;
+    const slow=MOBILE?avg>budget*1.6:avg>1000/(FX.level===2?24:18);
+    if(slow){setFX(FX.level-1,false);perf.cool=6;
+      toast(FX.level?'Switched shaders to Fast for smoother playback. Tap "Fast" to change.':'Switched shaders off for smoother playback.')}
+  }else if(avg<budget*1.08){
+    if(++perf.calm>=40){perf.calm=0;perf.ceil=Math.min(DPR_MAX,perf.ceil*1.1)}
+    if(++perf.good>=6){perf.good=0;if(setDPR(dpr*1.1)){perf.cool=2;perf.raised=true}}
+  }else perf.good=0}
 const focusV=new THREE.Vector3();
 /* models are drawn in their own clean pass (layer 1) so the shader pack only touches the ocean */
 const MODEL_LAYER=1,allCam=new THREE.PerspectiveCamera(10,1,.1,1);allCam.position.set(0,1000,0);allCam.lookAt(0,2000,0);allCam.layers.enableAll();allCam.updateMatrixWorld();
@@ -1404,10 +1427,10 @@ function loop(now){
   lamps.forEach((m,i)=>{const b=.15+.85*Math.pow(.5+.5*Math.cos(TAU*(i/32*4-S.beats)),6);m.material.color.copy(C.rim).multiplyScalar(.3+2.2*b)});
   rays.forEach((r,i)=>{r.material.uniforms.uCol.value.copy(C.rim);r.material.uniforms.uOp.value=.035+.03*hit+.01*Math.sin(S.t*.6+i);r.rotation.z=(i-2)*.08+.04*Math.sin(S.t*.3+i*1.7)});
 
-  {const a=bubbles.geometry.attributes.position.array;for(let i=0;i<140;i++){a[i*3+1]+=bubSpd[i]*dt*(1+S.boost*2.5);a[i*3]+=Math.sin(S.t*1.3+i)*.002;if(a[i*3+1]>8){a[i*3+1]=-2;a[i*3]=rnd(-9,9)}}bubbles.geometry.attributes.position.needsUpdate=true}
+  {const a=bubbles.geometry.attributes.position.array;for(let i=0;i<140;i++){a[i*3+1]+=bubSpd[i]*dt*(1+S.boost*2.5);a[i*3]+=Math.sin(S.t*1.3+i)*.12*dt;if(a[i*3+1]>8){a[i*3+1]=-2;a[i*3]=rnd(-9,9)}}bubbles.geometry.attributes.position.needsUpdate=true}
   {const a=snow.geometry.attributes.position.array;for(let i=0;i<220;i++){a[i*3+1]-=.12*dt;if(a[i*3+1]<-2)a[i*3+1]=9}snow.geometry.attributes.position.needsUpdate=true}
   {const a=sparks.geometry.attributes.position.array;for(let i=0;i<sparkN;i++){if(sparkLife[i]<=0){a[i*3+1]=-999;continue}sparkLife[i]-=dt;
-    for(let c=0;c<3;c++){sparkVel[i*3+c]*=.95;a[i*3+c]+=sparkVel[i*3+c]*dt}a[i*3+1]+=.6*dt}sparks.geometry.attributes.position.needsUpdate=true;sparks.material.opacity=Math.min(1,S.boost*1.6)}
+    const sd=Math.pow(.95,dt*60);for(let c=0;c<3;c++){sparkVel[i*3+c]*=sd;a[i*3+c]+=sparkVel[i*3+c]*dt}a[i*3+1]+=.6*dt}sparks.geometry.attributes.position.needsUpdate=true;sparks.material.opacity=Math.min(1,S.boost*1.6)}
   for(const r of ripples){r.age+=dt;if(r.age<0||r.age>1.2){r.m.visible=false;continue}
     r.m.visible=true;r.m.scale.setScalar(.3+r.age*5.5);r.m.lookAt(camera.position);r.m.material.opacity=(1-r.age/1.2)*.85}
 
@@ -1418,14 +1441,14 @@ function loop(now){
   if(FX.level>0){grade.uniforms.uTime.value=S.t;
     (IM.on?IM.pivot:builtinRig.map.headPivot).getWorldPosition(focusV);bokeh.uniforms.focus.value=camera.position.distanceTo(focusV);
     renderLayered(dt)}else{camera.layers.enableAll();renderer.shadowMap.autoUpdate=true;renderer.render(scene,camera)}
-  if(!perf.checked&&S.t>2.5)watchPerf();
+  if(S.t>3)watchPerf();
   const pulse=S.playing?Math.exp(-p*7):0;dot.style.transform=`scale(${.7+.6*pulse})`;dot.style.opacity=.35+.65*pulse;
   window.__ok=true;
   requestAnimationFrame(loop);
 }
 
 setPalette(palKey);for(const n of KEYS)C[n].copy(T[n]);
-{let v=2;try{const x=localStorage.getItem('lev3d-fx');if(x!==null)v=+x}catch(e){}setFX(Math.min(2,Math.max(0,v)),false)}
+{let v=MOBILE?1:2;try{const x=localStorage.getItem('lev3d-fx');if(x!==null)v=+x}catch(e){}setFX(Math.min(2,Math.max(0,v)),false)}
 fill(bpmI);fill(intI);setPlay(true);{let v=100;try{v=+localStorage.getItem('lev3d-size-v2')||100}catch(e){}setSize(Math.min(300,Math.max(30,v)),false)}readout();resize();
 setTimeout(()=>$('hint').classList.add('gone'),7000);
 window.__lev={useModel,clearModel,loader,IM,THREE,GLTFExporter,renderer,ORBS,camera};
