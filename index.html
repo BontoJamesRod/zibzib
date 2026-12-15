@@ -60,6 +60,26 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 select{width:100%;min-height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.16);background:#0c1834;color:var(--ink);font:inherit;font-size:13.5px;padding:0 6px}
 select[data-s=none]{color:var(--dim)}
 .empty{color:var(--dim);font-size:13.5px;margin:10px 2px}
+/* phones: compact control panel so the stage stays visible */
+@media (max-width:600px),(max-height:500px){
+  .panel{width:min(420px,calc(100vw - 16px));bottom:max(8px,env(safe-area-inset-bottom));padding:5px 7px;border-radius:14px;background:rgba(6,12,30,.62)}
+  .top{gap:5px}
+  .btn{width:34px;height:34px;border-radius:9px}
+  .btn svg{width:17px;height:17px}
+  .beat{width:9px;height:9px}
+  .read{font-size:12.5px}
+  .pill{min-height:30px;padding:0 11px;font-size:12.5px}
+  .ctls{grid-template-columns:auto auto;justify-content:space-between;column-gap:10px;row-gap:0;padding:3px 2px 0}
+  .ctls label.ctl{grid-column:1/-1}
+  .ctl{grid-template-columns:42px minmax(0,1fr) 38px;gap:6px;min-height:28px;font-size:12px}
+  .ctls div.ctl{grid-template-columns:auto auto}
+  .ctl>span:empty{display:none}
+  .sws{gap:7px}
+  .sw{width:24px;height:24px;margin:3px 0}
+  input[type=range]{height:24px}
+  input[type=range]::-webkit-slider-thumb{width:18px;height:18px;margin-top:-6px}
+  input[type=range]::-moz-range-thumb{width:18px;height:18px}
+}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
